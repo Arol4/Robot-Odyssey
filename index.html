@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#171b1b">
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta name="description" content="Pilotez R-01 dans Robot Odyssey, un jeu d’exploration et d’action en 3D." />
+    <title>Robot Odyssey</title>
+    <style>html,body{margin:0;background:#171b1b;color:#f7f2e6}[hidden]{display:none!important}</style>
+  </head>
+  <body>
+    <main id="game" data-screen="menu">
+      <canvas id="world-canvas" tabindex="-1" aria-label="Monde 3D de Robot Odyssey"></canvas>
+      <div class="world-shade" aria-hidden="true"></div>
+      <div class="screen-grain" aria-hidden="true"></div>
+      <header class="masthead">
+        <div class="brand" aria-label="Systèmes Odyssey">
+          <span class="robot-mark" aria-hidden="true"><i></i></span>
+          <span class="brand-name">ODYSSEY<span>SYSTÈMES</span></span>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="top-button" id="controls-button" title="Afficher les commandes">
+            <span class="icon keyboard-icon" aria-hidden="true"><i></i></span><span class="button-name">Commandes</span>
+          </button>
+          <span class="nav-divider" aria-hidden="true"></span>
+          <button type="button" class="top-button" id="audio-button" aria-label="Couper le son" aria-pressed="false" title="Couper le son">
+            <span class="volume-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="button-name" id="audio-label">Son activé</span>
+          </button>
+          <button type="button" class="top-button pause-action" id="pause-button" hidden><span class="pause-icon" aria-hidden="true"></span><span class="button-name">Pause</span></button>
+        </div>
+      </header>
+
+      <section class="menu-hero" id="main-menu" aria-labelledby="game-title">
+        <div class="sector-label"><span class="sector-rule" aria-hidden="true"></span>SECTEUR 07 <i aria-hidden="true"></i> MISSION 01</div>
+        <h1 id="game-title"><span>ROBOT</span><span>ODYSSEY</span></h1>
+        <p class="intro">Pilotez R-01 à travers l’avant-poste, collectez les cristaux d’énergie et rejoignez le portail d’extraction.</p>
+        <div class="launch-row">
+          <button type="button" id="play" class="primary" disabled>
+            <span class="play-icon" aria-hidden="true"></span><span id="play-label">Chargement</span>
+            <span class="launch-end" aria-hidden="true"><i></i><i></i><i></i></span>
+          </button>
+          <span id="loading-number" class="loading-number" aria-live="polite">0 %</span>
+        </div>
+        <p id="load-error" role="alert" hidden></p>
+      </section>
+
+      <div class="unit-tag menu-only" aria-hidden="true">
+        <span class="unit-bracket"></span><span><b>R-01</b><small>UNITÉ D’EXPLORATION</small></span>
+      </div>
+      <aside class="mission-strip menu-only" aria-label="Dossier de mission">
+        <div class="mission-cell">
+          <span class="mission-icon terrain-icon" aria-hidden="true"><i></i></span>
+          <span><small>ENVIRONNEMENT</small><strong>Avant-poste désertique</strong></span>
+        </div>
+        <div class="mission-cell">
+          <span class="mission-icon crystal-icon" aria-hidden="true"><i></i></span>
+          <span><small>RESSOURCES À COLLECTER</small><strong><span id="brief-total">6</span> cristaux d’énergie</strong></span>
+        </div>
+        <div class="mission-cell">
+          <span class="mission-icon gate-icon" aria-hidden="true"><i></i></span>
+          <span><small>DESTINATION</small><strong>Portail d’extraction</strong></span>
+        </div>
+      </aside>
+
+      <section id="hud" aria-label="Tableau de bord" hidden>
+        <div class="hud-vitals hud-panel">
+          <div class="field-heading"><div class="status-light"></div>INTÉGRITÉ <strong id="health-value">100 %</strong></div>
+          <div class="health-track" role="progressbar" aria-label="Intégrité du robot" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="health-bar"></i></div>
+          <div class="hud-stats"><span>SCORE <b id="score-value">000000</b></span><span>TEMPS <b id="time-value">00:00</b></span></div>
+        </div>
+        <div class="hud-objective hud-panel">
+          <div class="field-heading"><span class="mission-icon crystal-icon" aria-hidden="true"><i></i></span>OBJECTIF EN COURS</div>
+          <div class="objective-line"><strong id="objective-label">Collecter les cristaux</strong><b id="crystal-value">0 / 6</b></div>
+          <div class="objective-distance"><i id="bearing-arrow" aria-hidden="true" hidden></i><span id="objective-distance"></span></div>
+        </div>
+        <div id="hud-notice" role="status" aria-live="polite"></div>
+        <div id="damage-flash" aria-hidden="true"></div>
+        <div class="hud-lower">
+          <div class="hud-keys"><span><kbd>ESPACE</kbd> Sauter</span><span><kbd>MAJ</kbd> Sprint</span></div>
+          <button type="button" id="pulse-button" class="pulse-button"><kbd>E</kbd> Impulsion <i></i><b id="pulse-status">PRÊTE</b></button>
+        </div>
+        <div class="touch-controls" aria-label="Commandes tactiles">
+          <div class="touch-pad">
+            <button type="button" data-input="forward" aria-label="Avancer">↑</button>
+            <button type="button" data-input="left" aria-label="Aller à gauche">←</button>
+            <button type="button" data-input="back" aria-label="Reculer">↓</button>
+            <button type="button" data-input="right" aria-label="Aller à droite">→</button>
+          </div>
+          <div class="touch-actions">
+            <button type="button" data-input="jump">Saut</button>
+            <button type="button" data-input="sprint">Sprint</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="modal-scrim" id="state-overlay" hidden>
+        <section class="modal-card" aria-labelledby="state-title">
+          <div class="sector-label"><span class="sector-rule" aria-hidden="true"></span><span id="state-sector">MISSION 01</span></div>
+          <h2 id="state-title">En pause</h2>
+          <p id="state-description"></p>
+          <div id="result-stats" class="result-stats" hidden>
+            <div><small>SCORE</small><strong id="result-score">0</strong></div>
+            <div><small>CRISTAUX</small><strong id="result-crystals">0 / 6</strong></div>
+            <div><small>TEMPS</small><strong id="result-time">00:00</strong></div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="primary" id="resume-button"><span class="play-icon" aria-hidden="true"></span>Reprendre</button>
+            <button type="button" class="secondary" id="restart-button">Recommencer</button>
+            <button type="button" class="text-action" id="menu-button">Menu principal</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="modal-scrim controls-scrim" id="controls-overlay" hidden>
+        <section class="modal-card controls-card" role="dialog" aria-modal="true" aria-labelledby="controls-title" tabindex="-1">
+          <div class="sector-label"><span class="sector-rule" aria-hidden="true"></span>UNITÉ R-01</div>
+          <button type="button" id="close-controls" class="close-controls" aria-label="Fermer les commandes">×</button>
+          <h2 id="controls-title">Commandes</h2>
+          <dl class="controls-list">
+            <div><dt>Se déplacer</dt><dd><kbd>ZQSD</kbd> <span>/</span> <kbd>WASD</kbd> <span>/</span> <kbd>↑←↓→</kbd></dd></div>
+            <div><dt>Orienter la caméra</dt><dd><kbd>CLIQUER-GLISSER</kbd></dd></div>
+            <div><dt>Sauter</dt><dd><kbd>ESPACE</kbd></dd></div>
+            <div><dt>Sprinter</dt><dd><kbd>MAJ</kbd></dd></div>
+            <div><dt>Impulsion de défense</dt><dd><kbd>E</kbd> <span>/</span> <kbd>CLIC</kbd></dd></div>
+            <div><dt>Pause</dt><dd><kbd>ÉCHAP</kbd></dd></div>
+          </dl>
+          <button type="button" class="secondary" id="controls-done">Fermer</button>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

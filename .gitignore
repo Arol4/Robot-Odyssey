@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.runtime/
+test-results/
+playwright-report/
+*.blend1
+*.blend2
+*.log
+__pycache__/
