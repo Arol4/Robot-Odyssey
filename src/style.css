@@ -18,6 +18,7 @@
   --mono: 'IBM Plex Mono', Consolas, monospace;
 }
 * { box-sizing: border-box; }
+.reduce-motion * { animation-duration: .001ms !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
 html, body, #game { width: 100%; height: 100%; overflow: hidden; }
 body { font-family: Arial, Helvetica, sans-serif; }
 button { font: inherit; cursor: pointer; color: inherit; }
@@ -55,6 +56,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .robot-mark i::before { left: 3px; }.robot-mark i::after { right: 3px; }
 .robot-mark::after { content: ''; position: absolute; left: 11px; right: 11px; bottom: 6px; height: 2px; background: #252a29; }
 .top-actions { gap: clamp(14px, 1.7vw, 29px); }
+.gear-icon { color: var(--orange); font-size: 16px; }
 .top-button { border: 0; background: none; gap: 9px; padding: 8px 3px; color: #e2e1d6; font: 500 11px/1 var(--mono); }
 .top-button:hover, .text-action:hover { color: var(--orange); }
 .nav-divider { width: 1px; height: 16px; background: var(--line); }
@@ -207,6 +209,24 @@ kbd { display: inline-block; color: var(--cream); border: 1px solid #777e74; bor
 .controls-list dd > span { color: #869081; font-size: 11px; }
 .controls-card .secondary { width: 100%; }
 
+.mission-select { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: min(430px, 92%); margin-top: clamp(14px, 2.2svh, 24px); }
+.mission-choice { min-height: 46px; border: 1px solid rgba(241,230,211,.23); background: rgba(22,29,29,.82); color: #d9daca; display: grid; grid-template-columns: auto 1fr; align-content: center; gap: 2px 6px; padding: 6px 9px; text-align: left; }
+.mission-choice small { color: var(--orange); font: 500 9px var(--mono); }
+.mission-choice span { grid-column: 1 / -1; grid-row: 2; font: 600 15px/1.15 var(--condensed); }
+.mission-choice::after { content: attr(data-status); grid-column: 2; grid-row: 1; text-align: right; color: #c7d1c8; font: 500 7px var(--mono); }
+.mission-choice.active { border-color: var(--aqua); background: rgba(145,232,220,.11); }
+.mission-choice.locked { color: #c1c3b7; background: rgba(24,30,29,.78); cursor: not-allowed; }
+.settings-card label { display: grid; gap: 7px; margin: 13px 0; color: #cfd3c7; font: 600 15px var(--condensed); }
+.settings-card select { width: 100%; min-height: 40px; border: 1px solid #73796c; background: #252e2c; color: var(--cream); padding: 7px 9px; }
+.settings-card .check-setting { display: flex; align-items: center; grid-template-columns: auto 1fr; }
+.settings-card .check-setting input { accent-color: var(--orange); }
+.settings-card .primary { width: 100%; margin-top: 8px; }
+.tutorial-card { position: absolute; left: var(--edge); bottom: 70px; width: min(330px, 30vw); border: 1px solid rgba(145,232,220,.38); border-left: 3px solid var(--aqua); background: rgba(20,31,31,.94); padding: 10px 14px; pointer-events: none; }
+.tutorial-card small { color: var(--aqua); font: 500 8px var(--mono); letter-spacing: .14em; }
+.tutorial-card strong { display: block; margin-top: 3px; font: 700 19px var(--condensed); text-transform: uppercase; }
+.tutorial-card p { margin: 3px 0 0; color: #ccd2c7; font-size: 12px; }
+.minimap { position: absolute; right: var(--edge); bottom: 70px; width: 180px; height: 180px; border: 1px solid rgba(236,232,216,.25); background: rgba(18,28,28,.92); pointer-events: none; opacity: .92; }
+
 @media (min-aspect-ratio: 2/1) and (min-width: 800px) {
   h1 { font-size: clamp(78px, 15.2svh, 140px); }
   .intro { margin-top: 18px; }.launch-row { margin-top: 16px; }
@@ -224,10 +244,12 @@ kbd { display: inline-block; color: var(--cream); border: 1px solid #777e74; bor
 }
 @media (max-width: 570px) and (orientation: portrait) {
   :root { --edge: 20px; --strip: 69px; }
-  .top-actions { gap: 10px; }.top-button { font-size: 10px; gap: 5px; }
+  .top-actions { gap: 3px; }.top-button { width: 39px; height: 42px; padding: 0; justify-content: center; }
+  .top-button .button-name, .top-actions .nav-divider { display: none; }
+  .gear-icon { font-size: 20px; line-height: 1; }
   .brand-name { font-size: 18px; }.brand-name > span { font-size: 7px; }
   .robot-mark { transform: scale(.9); }.brand { gap: 6px; }
-  .menu-hero { width: 84%; justify-content: flex-end; padding-bottom: clamp(21px, 4.2svh, 42px); }
+  .menu-hero { width: calc(100% - 2 * var(--edge)); justify-content: flex-end; padding-bottom: clamp(21px, 4.2svh, 42px); }
   .world-shade { background: linear-gradient(0deg, rgba(16, 23, 24, .98) 8%, rgba(17, 24, 25, .84) 36%, rgba(22, 29, 29, .22) 67%, transparent 90%), linear-gradient(90deg, rgba(18, 24, 24, .24), transparent 70%); }
   h1 { font-size: clamp(73px, min(16.5vw, 12svh), 96px); margin-top: 14px; }
   .intro { max-width: 315px; margin-top: 16px; }
@@ -240,6 +262,10 @@ kbd { display: inline-block; color: var(--cream); border: 1px solid #777e74; bor
   .hud-vitals { left: 11px; }.hud-objective { right: 11px; }
   .field-heading { font-size: 8px; }.hud-stats { font-size: 7px; }
   .objective-line strong { font-size: 17px; }.objective-line b { font-size: 11px; }.objective-distance { font-size: 8px; }
+  .mission-select { width: 100%; }.mission-choice { min-height: 41px; padding: 5px 6px; }.mission-choice span { font-size: 14px; }
+  .tutorial-card { left: 12px; bottom: 113px; width: calc(100% - 144px); padding: 8px 10px; }
+  .tutorial-card strong { font-size: 17px; }
+  .minimap { width: 108px; height: 108px; right: 12px; bottom: 113px; }
 }
 @media (max-height: 555px) and (orientation: landscape) {
   :root { --strip: 50px; --header: 42px; --edge: 28px; }
@@ -248,10 +274,17 @@ kbd { display: inline-block; color: var(--cream); border: 1px solid #777e74; bor
   h1 { font-size: clamp(50px, 14.7svh, 78px); margin-top: 8px; }
   .intro { font-size: 12px; line-height: 1.25; margin-top: 10px; max-width: 340px; }
   .launch-row { margin-top: 10px; }#play { min-height: 35px; min-width: 135px; padding: 7px 17px; font-size: 17px; }
+  .mission-select { margin-top: 7px; }.mission-choice { min-height: 32px; padding: 3px 6px; }.mission-choice span { font-size: 12px; }
   .sector-label { font-size: 8px; }.mission-cell strong { font-size: 16px; }
   .unit-tag { bottom: calc(var(--strip) + 10px); }
   .modal-card { padding: 15px 24px; }.modal-card h2 { margin: 9px 0; font-size: 38px; }
   .modal-card > p { margin: 10px 0; }.controls-list { margin-bottom: 7px; }.controls-list > div { padding: 4px 0; }
+  #game:not([data-screen="menu"]) .masthead { height: 40px; }
+  .hud-panel { top: 45px; padding: 6px 9px; width: 180px; }
+  .objective-line strong { font-size: 16px; }.health-track { margin: 6px 0; }.hud-stats { font-size: 8px; }
+  .minimap { width: 84px; height: 84px; bottom: 110px; }
+  .tutorial-card { bottom: 98px; max-width: 185px; padding: 5px 8px; }
+  .tutorial-card strong { font-size: 14px; }.tutorial-card p { font-size: 10px; }
 }
 @media (pointer: coarse) {
   .touch-controls { display: flex; align-items: end; justify-content: space-between; position: absolute; bottom: 12px; left: 12px; right: 12px; pointer-events: none; }

@@ -50,11 +50,9 @@ while ($true) {
     finally { $probe.Stop() }
 }
 $url = "http://127.0.0.1:$port/"
-$arguments = @(('"{0}"' -f $viteCli), '--host', '127.0.0.1', '--port', $port, '--strictPort')
-$instance = Start-Process -FilePath (Get-Command node.exe).Source -ArgumentList $arguments `
-    -WorkingDirectory $projectDir -WindowStyle Hidden -PassThru `
-    -RedirectStandardOutput (Join-Path $runtimeDir 'vite.stdout.log') `
-    -RedirectStandardError (Join-Path $runtimeDir 'vite.stderr.log')
+$launchedId = & node.exe (Join-Path $PSScriptRoot 'launch-vite.mjs') $port
+if ($LASTEXITCODE -ne 0 -or !$launchedId) { throw 'Le lancement du serveur Vite a echoue.' }
+$instance = Get-Process -Id ([int]$launchedId)
 for ($attempt = 0; $attempt -lt 80; $attempt++) {
     if ($instance.HasExited) { throw "Vite a quitte. Consultez .runtime/vite.stderr.log." }
     if (Test-GameResponse $url) {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CRYSTAL_SITES, EXIT, PATROLS, createLevel, makeTemplates, movable } from './level.js';
-import { createDust, makeSky, makeSound } from './atmosphere.js';
+import { CRYSTAL_SITES, EXIT, SECTOR_CONFIGS, createLevel, makeTemplates, movable } from './level.js';
+import { createDust, makeEnvironmentSwitch, makeSky, makeSound } from './atmosphere.js';
 
 const MODEL_NAMES = ['hero','drone','crystal','building','tree','rock','obstacle','platform','terrain','portal','mesa','spire','antenna'];
 const TAU = Math.PI*2;
@@ -44,7 +44,7 @@ function reflectionMap(renderer) {
 export async function createWorld(canvas,{onChange=()=>{},onEvent=()=>{},onProgress=()=>{}}={}) {
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   renderer.shadowMap.enabled=true;
-  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type=THREE.PCFShadowMap;
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.02;
@@ -109,32 +109,74 @@ export async function createWorld(canvas,{onChange=()=>{},onEvent=()=>{},onProgr
   const contact=new THREE.Mesh(shadowGeo,shadowMat);contact.rotation.x=-Math.PI/2;
   scene.add(contact);
   const dust=createDust();scene.add(dust);
+  const applyEnvironment=makeEnvironmentSwitch({templates,sky,scene,sun,fill,rim,dust});
   const ringGeo=new THREE.RingGeometry(.83,1,32);
   const pulseMesh=new THREE.Mesh(ringGeo,new THREE.MeshBasicMaterial({
     color:0x76fff3,side:THREE.DoubleSide,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending
   }));
   pulseMesh.rotation.x=-Math.PI/2;pulseMesh.visible=false;arena.group.add(pulseMesh);
-  const crystals=CRYSTAL_SITES.map(([x,y,z],i)=>{
-    const model=movable(templates,'crystal');
-    const halo=sprite(0x55fff0,2.05,.27);
-    halo.position.y=.86;model.add(halo);
-    model.position.set(x,y+.13,z);model.rotation.y=i*1.28;
-    arena.group.add(model);
-    return {model,x,y,z,active:true};
-  });
-  const enemies=PATROLS.map(([x,z],i)=>{
-    const model=movable(templates,'drone');
-    model.position.set(x,1.13,z);
-    const light=sprite(0xff582d,.8,.45);
-    light.position.set(0,.65,.54);model.add(light);
-    arena.group.add(model);
-    const shadow=new THREE.Mesh(shadowGeo,shadowMat);
-    shadow.scale.set(2.2,1.6,1);shadow.rotation.x=-Math.PI/2;
-    arena.group.add(shadow);
-    return {model,shadow,x,z,alive:true,seed:i*1.32,attackDelay:.65};
-  });
+  let selectedSector=1;
+  let difficulty='standard';
+  let gameSettings={quality:'balanced',reducedMotion:false,aimAssist:true};
+  let activeCrystalSites=CRYSTAL_SITES;
+  let activePatrols=SECTOR_CONFIGS[0].patrols;
+  let crystals=[];
+  let enemies=[];
+  let builtSector=0;
+  function configureSector(sectorId) {
+    const config=SECTOR_CONFIGS.find(sector=>sector.id===sectorId)||SECTOR_CONFIGS[0];
+    selectedSector=config.id;activeCrystalSites=config.crystals;activePatrols=config.patrols;
+  }
+  function rebuildCollectibles() {
+    for (const crystal of crystals) {
+      arena.group.remove(crystal.model);
+      crystal.halo.material.dispose();
+    }
+    crystals=activeCrystalSites.map(([x,y,z],i)=>{
+      const model=movable(templates,'crystal');
+      const halo=sprite(0x55fff0,2.05,.27);
+      halo.position.y=.86;model.add(halo);
+      model.position.set(x,y+.13,z);model.rotation.y=i*1.28;
+      arena.group.add(model);
+      return {model,halo,x,y,z,active:true};
+    });
+  }
+  function rebuildEnemies() {
+    for (const enemy of enemies) {
+      arena.group.remove(enemy.model,enemy.shadow);
+      enemy.light.material.dispose();
+    }
+    enemies=activePatrols.map(([x,z],i)=>{
+      const model=movable(templates,'drone');
+      model.position.set(x,1.13,z);
+      const types=['guard','patroller','ranger'];
+      const type=types[i%types.length];
+      const color=type==='ranger'?0xffca55:type==='guard'?0xff582d:0x76fff3;
+      const light=sprite(color,type==='ranger'?1.05:.8,.48);
+      light.position.set(0,.65,.54);model.add(light);
+      arena.group.add(model);
+      const shadow=new THREE.Mesh(shadowGeo,shadowMat);
+      shadow.scale.set(type==='guard'?2.6:2.2,type==='ranger'?1.9:1.6,1);shadow.rotation.x=-Math.PI/2;
+      arena.group.add(shadow);
+      return {model,shadow,light,x,z,alive:true,seed:i*1.32,attackDelay:.65,type,speed:type==='patroller'?2.4:type==='ranger'?1.7:1.8};
+    });
+  }
+  function loadSector(sectorId) {
+    configureSector(sectorId);
+    if(builtSector!==selectedSector){
+      rebuildCollectibles();rebuildEnemies();
+      builtSector=selectedSector;
+    }
+    applyEnvironment(selectedSector);
+  }
+  loadSector(selectedSector);
   const gateGlow=sprite(0x54ffee,8,.37);
   gateGlow.position.set(EXIT[0],2.3,EXIT[2]);arena.group.add(gateGlow);
+  const beamGeometry=new THREE.BufferGeometry();
+  beamGeometry.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(6),3));
+  const beam=new THREE.Line(beamGeometry,new THREE.LineBasicMaterial({color:0xffa250,transparent:true,opacity:.9}));
+  beam.visible=false;beam.frustumCulled=false;arena.group.add(beam);
+  let beamTime=0;
   const particleCount=84;
   const particleCenters=new Float32Array(particleCount*3);
   const particleColors=new Float32Array(particleCount*3);
@@ -162,9 +204,11 @@ export async function createWorld(canvas,{onChange=()=>{},onEvent=()=>{},onProgr
     KeyW:'forward',KeyZ:'forward',ArrowUp:'forward',KeyA:'left',KeyQ:'left',ArrowLeft:'left',
     KeyD:'right',ArrowRight:'right',KeyS:'back',ArrowDown:'back',ShiftLeft:'sprint',ShiftRight:'sprint',Space:'jump',
   };
-  const state={phase:'menu',health:100,score:0,crystals:0,totalCrystals:CRYSTAL_SITES.length,elapsed:0,kills:0,pulseCooldown:0};
+  const state={phase:'menu',health:100,score:0,crystals:0,totalCrystals:activeCrystalSites.length,elapsed:0,kills:0,pulseCooldown:0,sector:selectedSector};
   const p={x:0,y:0,z:START_Z,vx:0,vy:0,vz:0,grounded:true};
   let yaw=0,pitch=.29,clock=0,hurtTimer=0,stepTimer=0,pulseTime=0,uiTimer=0,nextJump=0;
+  let coyoteTime=0;
+  let pulseKey='KeyE';
   let pointer=null,drag=0,lastX=0,lastY=0,lastStamp=0,frame=0;
   const camAim=new THREE.Vector3(),camDest=new THREE.Vector3(),target=new THREE.Vector3(),probe=new THREE.Vector3();
   let desiredDpr=Math.min(window.devicePixelRatio||1,1.4),width=0,height=0,slowTime=0,performanceChecked=0;
@@ -184,7 +228,9 @@ export async function createWorld(canvas,{onChange=()=>{},onEvent=()=>{},onProgr
   function getState() {
     const goal=objective();
     return {...state,position:{x:p.x,y:p.y,z:p.z},heading:((yaw*180/Math.PI)%360+360)%360,
-      objectiveDistance:goal.distance,objectiveBearing:goal.bearing*180/Math.PI,modelsLoaded:loaded};
+      objectiveDistance:goal.distance,objectiveBearing:goal.bearing*180/Math.PI,modelsLoaded:loaded,
+      crystalPositions:crystals.map(c=>({x:c.x,z:c.z,active:c.active,y:c.y})),
+      enemyPositions:enemies.filter(e=>e.alive).map(e=>({x:e.model.position.x,z:e.model.position.z,type:e.type}))};
   }
   function publish(){onChange(getState());}
   function clearKeys(){inputs.clear();keyInputs.clear();nextJump=0;}
@@ -206,13 +252,14 @@ export async function createWorld(canvas,{onChange=()=>{},onEvent=()=>{},onProgr
     const narrow=a<1.12;
     camera.fov=narrow?48:37;camera.updateProjectionMatrix();
     const dist=narrow?11.4:9.7;
-    camera.position.set(Math.sin(clock*.12)*.095,2.72,dist);
+    const drift=gameSettings.reducedMotion?0:clock;
+    camera.position.set(Math.sin(drift*.12)*.095,2.72,dist);
     camera.lookAt(0,narrow?-1.85:1.72,-7);
     // Preserve composition across phones, standard laptops, and wide monitors.
     const heroZ=1.92;
     const half=(dist-heroZ)*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*a;
     actor.position.set(Math.min(3.8,half*(narrow?.41:.47)),.405,heroZ);
-    actor.rotation.set(0,-.48+Math.sin(clock*.18)*.028,0);
+    actor.rotation.set(0,-.48+Math.sin(drift*.18)*.028,0);
     actor.scale.setScalar(1.18);
     contact.position.set(actor.position.x,.415,heroZ);
     contact.scale.set(2.3,1.65,1);
@@ -222,23 +269,46 @@ export async function createWorld(canvas,{onChange=()=>{},onEvent=()=>{},onProgr
     actor.visible=true;hero.visible=true;animateWalk(false);
     scene.fog.density=.014;shadowStage(true);menuCamera();publish();
   }
-  function start() {
+  function start(sectorId) {
     clearKeys();sound.wake();
-    Object.assign(state,{phase:'playing',health:100,score:0,crystals:0,elapsed:0,kills:0,pulseCooldown:0});
+    loadSector(sectorId || selectedSector);
+    Object.assign(state,{phase:'playing',health:100,score:0,crystals:0,totalCrystals:activeCrystalSites.length,elapsed:0,kills:0,pulseCooldown:0,sector:selectedSector});
     Object.assign(p,{x:0,y:0,z:START_Z,vx:0,vy:0,vz:0,grounded:true});
-    yaw=0;pitch=.27;hurtTimer=0;stepTimer=.1;pulseTime=0;
+    yaw=0;pitch=.27;hurtTimer=0;stepTimer=.1;pulseTime=0;coyoteTime=0;
     actor.scale.setScalar(1);actor.rotation.set(0,Math.PI,0);actor.position.set(p.x,p.y,p.z);
     hero.visible=true;animateWalk(false);
     for(const c of crystals){c.active=true;c.model.visible=true;}
     for(const e of enemies){
       e.alive=true;e.model.visible=true;e.shadow.visible=true;
-      e.model.position.set(e.x,1,e.z);e.shadow.position.set(e.x,.045,e.z);e.attackDelay=.74;
+      e.model.position.set(e.x,1,e.z);e.model.rotation.set(0,0,0);e.shadow.position.set(e.x,.045,e.z);
+      e.attackDelay=.74;e.charge=0;e.light.material.opacity=.48;
     }
     for(let i=0;i<lives.length;i++){lives[i].life=0;particleCenters[i*3+1]=-100;}
     particleGeo.attributes.position.needsUpdate=true;
-    gateGlow.visible=false;pulseMesh.visible=false;
+    gateGlow.visible=false;pulseMesh.visible=false;beam.visible=false;beamTime=0;
     stage.group.visible=false;arena.group.visible=true;scene.fog.density=.0105;
     camera.fov=55;camera.updateProjectionMatrix();shadowStage(false);moveCamera(1,true);updateContact();publish();
+  }
+  function selectSector(sectorId) {
+    if(state.phase!=='menu')return;
+    loadSector(sectorId);
+    state.sector=selectedSector;
+    state.totalCrystals=activeCrystalSites.length;
+    publish();
+  }
+  function setDifficulty(value) {
+    difficulty=['relaxed','standard','expert'].includes(value)?value:'standard';
+  }
+  function setSettings(settings) {
+    gameSettings={...gameSettings,...settings};
+    if(settings.rebinds?.pulse){
+      pulseKey=settings.rebinds.pulse;
+    }
+    dust.visible=!gameSettings.reducedMotion;
+    const pixelRatio=window.devicePixelRatio||1;
+    renderer.shadowMap.enabled=gameSettings.quality!=='performance';
+    desiredDpr=gameSettings.quality==='performance'?Math.min(pixelRatio,.82):gameSettings.quality==='quality'?Math.min(pixelRatio,2):Math.min(pixelRatio,1.4);
+    resize(true);
   }
   function pause(){if(state.phase==='playing'){clearKeys();state.phase='paused';publish();}}
   function resume(){if(state.phase==='paused'){clearKeys();sound.wake();state.phase='playing';publish();}}
@@ -250,12 +320,13 @@ export async function createWorld(canvas,{onChange=()=>{},onEvent=()=>{},onProgr
   }
   function pulse() {
     if(state.phase!=='playing'||state.pulseCooldown>0)return;
-    state.pulseCooldown=1.1;pulseTime=.42;
+    state.pulseCooldown=difficulty==='relaxed'?0.75:difficulty==='expert'?1.5:1.1;pulseTime=.42;
     pulseMesh.visible=true;pulseMesh.position.set(p.x,p.y+.24,p.z);
     burst(p.x,p.y+.66,p.z,0x67fff3,12);
     emit('pulse');
     for(const e of enemies) {
-      if(!e.alive||Math.hypot(e.model.position.x-p.x,e.model.position.z-p.z)>PULSE_RANGE)continue;
+      const pulseRange=PULSE_RANGE+(gameSettings.aimAssist?.7:0);
+      if(!e.alive||Math.hypot(e.model.position.x-p.x,e.model.position.z-p.z)>pulseRange)continue;
       e.alive=false;e.model.visible=false;e.shadow.visible=false;state.score+=75;state.kills++;
       burst(e.model.position.x,e.model.position.y+.52,e.model.position.z,0xffb674,22);
       emit('kill');
@@ -288,7 +359,8 @@ export async function createWorld(canvas,{onChange=()=>{},onEvent=()=>{},onProgr
     const dx=(Math.sin(yaw)*forward+Math.cos(yaw)*right)*speed;
     const dz=(-Math.cos(yaw)*forward+Math.sin(yaw)*right)*speed;
     p.vx=damp(p.vx,dx,stride?13:17,dt);p.vz=damp(p.vz,dz,stride?13:17,dt);
-    if(nextJump>0&&p.grounded){p.vy=8.5;p.grounded=false;nextJump=0;emit('jump');}
+    if(p.grounded)coyoteTime=.12;else coyoteTime=Math.max(0,coyoteTime-dt);
+    if(nextJump>0&&coyoteTime>0){p.vy=8.5;p.grounded=false;coyoteTime=0;nextJump=0;emit('jump');}
     nextJump=Math.max(0,nextJump-dt);
     const nx=p.x+p.vx*dt,nz=p.z+p.vz*dt;
     if(!blocked(nx,p.z))p.x=nx;else p.vx=0;
@@ -325,6 +397,18 @@ export async function createWorld(canvas,{onChange=()=>{},onEvent=()=>{},onProgr
     contact.position.set(p.x,ground+.051,p.z);
     const s=1+Math.min(1.7,p.y-ground)*.25;contact.scale.set(1.64*s,1.29*s,1);
   }
+  function clearSight(from,toX,toY,toZ) {
+    const length=Math.hypot(toX-from.x,toZ-from.z);
+    const slices=Math.max(2,Math.ceil(length/.4));
+    for(let step=1;step<slices;step++){
+      const t=step/slices,x=from.x+(toX-from.x)*t,z=from.z+(toZ-from.z)*t,y=from.y+.65+(toY-from.y-.65)*t;
+      if(arena.colliders.some(b=>b.top>y&&Math.abs(x-b.x)<b.rx&&Math.abs(z-b.z)<b.rz))return false;
+    }
+    return true;
+  }
+  function droneWall(x,z) {
+    return arena.colliders.some(b=>b.top>2.2 && Math.abs(x-b.x)<b.rx+.45 && Math.abs(z-b.z)<b.rz+.45);
+  }
   function itemsAndSentries(dt) {
     for(const [i,c] of crystals.entries()){
       if(!c.active)continue;
@@ -340,20 +424,37 @@ export async function createWorld(canvas,{onChange=()=>{},onEvent=()=>{},onProgr
       if(!e.alive)continue;
       const old=e.model.position,dx=p.x-old.x,dz=p.z-old.z,d=Math.hypot(dx,dz);
       let tx,tz,speed;
-      if(d<8.1 && Math.hypot(p.x-e.x,p.z-e.z)<13) {tx=p.x;tz=p.z;speed=2.1;}
-      else {tx=e.x+Math.sin(clock*.58+e.seed)*2.3;tz=e.z+Math.cos(clock*.45+e.seed)*1.7;speed=1.35;}
+      if(e.type==='ranger' && d<10) {
+        const reverse=d<5?-1:0.45;
+        tx=old.x+(p.x-old.x)*reverse;tz=old.z+(p.z-old.z)*reverse;speed=e.speed;
+      } else if(d<8.1 && Math.hypot(p.x-e.x,p.z-e.z)<13) {tx=p.x;tz=p.z;speed=e.speed*(e.type==='guard'?1.15:1);}
+      else {tx=e.x+Math.sin(clock*.58+e.seed)*2.3;tz=e.z+Math.cos(clock*.45+e.seed)*1.7;speed=e.speed*.72;}
       const vx=tx-old.x,vz=tz-old.z,mag=Math.max(.01,Math.hypot(vx,vz));
       if(mag>.69){
-        old.x+=vx/mag*Math.min(mag,speed*dt);old.z+=vz/mag*Math.min(mag,speed*dt);
-        e.model.rotation.y+=angleDelta(e.model.rotation.y,Math.atan2(vx,vz))*(1-Math.exp(-4*dt));
+        const move=Math.min(mag,speed*dt)/mag,nx=old.x+vx*move,nz=old.z+vz*move;
+        if(!droneWall(nx,old.z))old.x=nx;
+        if(!droneWall(old.x,nz))old.z=nz;
+        const facing=e.type==='ranger'&&d<10?Math.atan2(dx,dz):Math.atan2(vx,vz);
+        e.model.rotation.y+=angleDelta(e.model.rotation.y,facing)*(1-Math.exp(-4*dt));
       }
       const base=floorAt(old.x,old.z,2.2);
       old.y=damp(old.y,base+.84+Math.sin(clock*3.1+e.seed)*.20,5,dt);
       e.model.rotation.z=Math.sin(clock*2+e.seed)*.055;
       e.shadow.position.set(old.x,base+.045,old.z);
       e.attackDelay=Math.max(0,e.attackDelay-dt);
-      if(d<1.65 && Math.abs(p.y+.9-old.y)<1.6 && e.attackDelay<=0 && hurtTimer<=0){
-        state.health=Math.max(0,state.health-15);hurtTimer=.78;e.attackDelay=1.48;
+      const canAim=e.type==='ranger'&&d<8.5&&d>4&&e.attackDelay<=0&&clearSight(old,p.x,p.y+1.15,p.z);
+      e.charge=canAim?Math.min(.38,e.charge+dt):0;
+      e.light.material.opacity=.48+e.charge;
+      const rangerAttack=e.charge>=.38;
+      const closeAttack=d<1.65&&Math.abs(p.y+.9-old.y)<1.6&&e.attackDelay<=0&&clearSight(old,p.x,p.y+1.15,p.z);
+      if((closeAttack||rangerAttack)&&hurtTimer<=0){
+        const damage=difficulty==='relaxed'?10:difficulty==='expert'?22:15;
+        state.health=Math.max(0,state.health-damage);hurtTimer=.78;e.attackDelay=e.type==='ranger'?1.85:1.48;
+        if(rangerAttack){
+          const line=beamGeometry.attributes.position;
+          line.setXYZ(0,old.x,old.y+.65,old.z);line.setXYZ(1,p.x,p.y+1.15,p.z);
+          line.needsUpdate=true;beamTime=.16;beam.visible=true;
+        }
         burst(p.x,p.y+1.15,p.z,0xff925c,9);emit('damage');publish();
         if(state.health<=0){finish('lost');return;}
       }
@@ -361,6 +462,7 @@ export async function createWorld(canvas,{onChange=()=>{},onEvent=()=>{},onProgr
     if(state.crystals===state.totalCrystals&&Math.hypot(p.x-EXIT[0],p.z-EXIT[2])<2.35)finish('won');
   }
   function effects(dt) {
+    if(beamTime>0){beamTime-=dt;beam.visible=beamTime>0;}
     if(pulseTime>0) {
       pulseTime-=dt;
       const t=1-Math.max(0,pulseTime)/.42;
@@ -377,19 +479,23 @@ export async function createWorld(canvas,{onChange=()=>{},onEvent=()=>{},onProgr
     }
     if(changed)particleGeo.attributes.position.needsUpdate=true;
   }
+  let lastRenderedPhase;
   function resize(force=false) {
     const w=canvas.clientWidth||window.innerWidth,h=canvas.clientHeight||window.innerHeight;
     if(!force&&w===width&&h===height)return;
     width=w;height=h;renderer.setPixelRatio(desiredDpr);renderer.setSize(w,h,false);
     camera.aspect=w/h;camera.updateProjectionMatrix();
+    lastRenderedPhase=undefined;
   }
   function tick(stamp) {
     frame=requestAnimationFrame(tick);
     const raw=lastStamp?(stamp-lastStamp)/1000:1/60;lastStamp=stamp;
     if(document.hidden)return;
+    resize();
+    const animated=state.phase==='menu'||state.phase==='playing';
+    if(!animated && state.phase===lastRenderedPhase)return;
     const dt=Math.min(raw,.2);
     clock+=dt;
-    resize();
     if(state.phase==='menu'){
       menuCamera();mixer.update(dt);
       dust.position.set(Math.sin(clock*.16)*.55,Math.sin(clock*.23)*.2,Math.cos(clock*.14)*.55);
@@ -400,7 +506,7 @@ export async function createWorld(canvas,{onChange=()=>{},onEvent=()=>{},onProgr
         state.elapsed+=step;state.pulseCooldown=Math.max(0,state.pulseCooldown-step);hurtTimer=Math.max(0,hurtTimer-step);
         stepPlayer(step);itemsAndSentries(step);
       }
-      hero.visible=hurtTimer<=0||Math.floor(hurtTimer*14)%2===0;
+      hero.visible=gameSettings.reducedMotion||hurtTimer<=0||Math.floor(hurtTimer*14)%2===0;
       updateContact();moveCamera(dt);effects(dt);mixer.update(dt);
       sun.target.position.set(p.x,0,p.z-3);sun.position.set(p.x-13,22,p.z+7);
       dust.position.set(p.x+Math.sin(clock*.22)*.45,0,p.z-3);
@@ -408,17 +514,18 @@ export async function createWorld(canvas,{onChange=()=>{},onEvent=()=>{},onProgr
     }
     sky.position.copy(camera.position);
     renderer.render(scene,camera);
+    lastRenderedPhase=state.phase;
     // Lower only the 3D backing resolution on slow GPUs. HTML overlays stay sharp.
     if(performanceChecked<180 && raw<1 && raw>.001){
       performanceChecked++;if(raw>.052)slowTime++;
-      if(performanceChecked===60 && slowTime>38 && desiredDpr>.85){
+      if(performanceChecked===60 && slowTime>38 && desiredDpr>.85 && gameSettings.quality==='balanced'){
         desiredDpr=.85;resize(true);
       }
     }
   }
   listen(window,'keydown',e=>{
     if(state.phase!=='playing'||e.metaKey||e.ctrlKey||e.altKey)return;
-    if(e.code==='KeyE'){if(!e.repeat)pulse();e.preventDefault();return;}
+    if(e.code===pulseKey){if(!e.repeat)pulse();e.preventDefault();return;}
     const action=keyboardMap[e.code]||keyboardMap[e.key];
     if(!action)return;
     e.preventDefault();
@@ -446,6 +553,15 @@ export async function createWorld(canvas,{onChange=()=>{},onEvent=()=>{},onProgr
   }
   listen(canvas,'pointerup',release);listen(canvas,'pointercancel',release);
   listen(canvas,'contextmenu',e=>e.preventDefault());
+  listen(canvas,'webglcontextlost',event=>{
+    event.preventDefault();
+    if(state.phase==='playing')pause();
+    onEvent('contextLost');
+  });
+  listen(canvas,'webglcontextrestored',()=>{
+    onEvent('contextRestored');
+    publish();
+  });
   resize(true);menu();tick(performance.now());
   function dispose(){
     cancelAnimationFrame(frame);signal.abort();sound.dispose();env.dispose();glow.dispose();
@@ -457,5 +573,5 @@ export async function createWorld(canvas,{onChange=()=>{},onEvent=()=>{},onProgr
     for(const g of geometries)g.dispose();for(const m of materials)m.dispose();
     renderer.dispose();
   }
-  return {start,pause,resume,menu,setSound:on=>sound.set(on),setInput,pulse,getState,dispose};
+  return {start,pause,resume,menu,selectSector,setDifficulty,setSettings,setSound:on=>sound.set(on),setInput,pulse,getState,dispose};
 }

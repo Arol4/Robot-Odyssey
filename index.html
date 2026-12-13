@@ -20,14 +20,17 @@
           <span class="brand-name">ODYSSEY<span>SYSTÈMES</span></span>
         </div>
         <div class="top-actions">
-          <button type="button" class="top-button" id="controls-button" title="Afficher les commandes">
+          <button type="button" class="top-button" id="settings-button" title="Afficher les réglages" aria-label="Réglages">
+            <span class="gear-icon" aria-hidden="true">⚙</span><span class="button-name">Réglages</span>
+          </button>
+          <button type="button" class="top-button" id="controls-button" title="Afficher les commandes" aria-label="Commandes">
             <span class="icon keyboard-icon" aria-hidden="true"><i></i></span><span class="button-name">Commandes</span>
           </button>
           <span class="nav-divider" aria-hidden="true"></span>
           <button type="button" class="top-button" id="audio-button" aria-label="Couper le son" aria-pressed="false" title="Couper le son">
             <span class="volume-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="button-name" id="audio-label">Son activé</span>
           </button>
-          <button type="button" class="top-button pause-action" id="pause-button" hidden><span class="pause-icon" aria-hidden="true"></span><span class="button-name">Pause</span></button>
+          <button type="button" class="top-button pause-action" id="pause-button" title="Pause" aria-label="Pause" hidden><span class="pause-icon" aria-hidden="true"></span><span class="button-name">Pause</span></button>
         </div>
       </header>
 
@@ -35,6 +38,11 @@
         <div class="sector-label"><span class="sector-rule" aria-hidden="true"></span>SECTEUR 07 <i aria-hidden="true"></i> MISSION 01</div>
         <h1 id="game-title"><span>ROBOT</span><span>ODYSSEY</span></h1>
         <p class="intro">Pilotez R-01 à travers l’avant-poste, collectez les cristaux d’énergie et rejoignez le portail d’extraction.</p>
+        <div class="mission-select" aria-label="Sélection de mission">
+          <button type="button" class="mission-choice active" data-sector="1"><small>01</small><span>Avant-poste</span></button>
+          <button type="button" class="mission-choice" data-sector="2"><small>02</small><span>Gorge gelée</span></button>
+          <button type="button" class="mission-choice" data-sector="3"><small>03</small><span>Cœur du complexe</span></button>
+        </div>
         <div class="launch-row">
           <button type="button" id="play" class="primary" disabled>
             <span class="play-icon" aria-hidden="true"></span><span id="play-label">Chargement</span>
@@ -64,6 +72,12 @@
       </aside>
 
       <section id="hud" aria-label="Tableau de bord" hidden>
+        <div id="tutorial-card" class="tutorial-card" hidden>
+          <small id="tutorial-label">TUTORIEL</small>
+          <strong id="tutorial-title">Explorez le secteur</strong>
+          <p id="tutorial-copy"></p>
+        </div>
+        <canvas id="minimap" class="minimap" width="180" height="180" aria-label="Carte du secteur"></canvas>
         <div class="hud-vitals hud-panel">
           <div class="field-heading"><div class="status-light"></div>INTÉGRITÉ <strong id="health-value">100 %</strong></div>
           <div class="health-track" role="progressbar" aria-label="Intégrité du robot" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="health-bar"></i></div>
@@ -104,11 +118,44 @@
             <div><small>CRISTAUX</small><strong id="result-crystals">0 / 6</strong></div>
             <div><small>TEMPS</small><strong id="result-time">00:00</strong></div>
           </div>
+
           <div class="modal-actions">
             <button type="button" class="primary" id="resume-button"><span class="play-icon" aria-hidden="true"></span>Reprendre</button>
             <button type="button" class="secondary" id="restart-button">Recommencer</button>
             <button type="button" class="text-action" id="menu-button">Menu principal</button>
           </div>
+        </section>
+      </div>
+
+      <div class="modal-scrim" id="settings-overlay" hidden>
+        <section class="modal-card settings-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+          <div class="sector-label"><span class="sector-rule" aria-hidden="true"></span>CONFIGURATION R-01</div>
+          <button type="button" id="close-settings" class="close-controls" aria-label="Fermer les réglages">×</button>
+          <h2 id="settings-title">Réglages</h2>
+          <label>Difficulté
+            <select id="difficulty-setting">
+              <option value="relaxed">Relaxée</option>
+              <option value="standard">Standard</option>
+              <option value="expert">Expert</option>
+            </select>
+          </label>
+          <label>Qualité graphique
+            <select id="quality-setting">
+              <option value="performance">Performance</option>
+              <option value="balanced">Équilibrée</option>
+              <option value="quality">Qualité</option>
+            </select>
+          </label>
+          <label class="check-setting"><input id="reduced-motion-setting" type="checkbox"> Réduire les animations</label>
+          <label class="check-setting"><input id="aim-assist-setting" type="checkbox"> Assistance de visée</label>
+          <label>Touche d’impulsion
+            <select id="pulse-key-setting">
+              <option value="KeyE">E</option>
+              <option value="KeyF">F</option>
+              <option value="KeyX">X</option>
+            </select>
+          </label>
+          <button type="button" class="primary" id="save-settings">Appliquer</button>
         </section>
       </div>
 

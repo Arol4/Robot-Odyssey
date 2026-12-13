@@ -5,6 +5,8 @@ export function makeSky() {
     horizon: {value:new THREE.Color('#f6bc91')},
     middle: {value:new THREE.Color('#e6aa9a')},
     zenith: {value:new THREE.Color('#807c9c')},
+    disc: {value:new THREE.Color('#ffedd2')},
+    halo: {value:new THREE.Color('#704e31')},
     sun: {value:new THREE.Vector3(.17,.137,-1).normalize()},
   };
   const material = new THREE.ShaderMaterial({
@@ -17,7 +19,7 @@ export function makeSky() {
       }`,
     fragmentShader:`
       varying vec3 direction;
-      uniform vec3 horizon, middle, zenith, sun;
+      uniform vec3 horizon, middle, zenith, sun, disc, halo;
       float hash(vec2 p) {
         vec3 q = fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
         q += dot(q,q.yzx+33.33);
@@ -38,8 +40,8 @@ export function makeSky() {
         float clouds=noise(uv*vec2(4.5,46.0))*.70+noise(uv*vec2(13.,99.))*.3;
         col=mix(col,vec3(.92,.73,.68),smoothstep(.56,.83,clouds)*smoothstep(.025,.22,h)*.29);
         float dist=length(d-sun);
-        col+=vec3(.16,.075,.028)*exp(-dist*7.0);
-        col=mix(col,vec3(1.0,.84,.59),smoothstep(.046,.044,dist)*.92);
+        col+=halo*exp(-dist*7.0);
+        col=mix(col,disc,(1.0-smoothstep(.044,.046,dist))*.92);
         gl_FragColor=vec4(col,1.0);
         #include <colorspace_fragment>
       }`
@@ -48,6 +50,44 @@ export function makeSky() {
   mesh.renderOrder=-100;
   mesh.frustumCulled=false;
   return mesh;
+}
+
+const ENVIRONMENTS = {
+  1: {
+    sky:['#f6bc91','#e6aa9a','#807c9c','#ffedd2','#704e31'], fog:'#e9ae92',
+    light:'#ffe2b7',ambient:'#ffe8d6',ground:'#89717b',rim:'#dff2ff',intensity:2.55,
+    dust:'#ffe9af',surfaces:{},
+  },
+  2: {
+    sky:['#dbf3f6','#a8cddc','#698ba8','#f7ffff','#627e8b'],fog:'#bedce4',
+    light:'#e7f6ff',ambient:'#e6f5ff',ground:'#8193a7',rim:'#eefcff',intensity:2.25,
+    dust:'#efffff',surfaces:{Sand:'#b3ced3',Sandlit:'#c3dbe1',Rose:'#829cae',Sienna:'#6c829d',Sediment:'#d0e6e9',Wine:'#526680',Ochre:'#a2bdcb'},
+  },
+  3: {
+    sky:['#baa1a8','#8e829f','#4d577e','#ffe0ab','#65443b'],fog:'#a99aa8',
+    light:'#ffd6b7',ambient:'#c8c9e6',ground:'#6f637d',rim:'#a5eeff',intensity:1.9,
+    dust:'#ffd994',surfaces:{Sand:'#8e8390',Sandlit:'#9d939b',Rose:'#847380',Sienna:'#725e70',Sediment:'#aa989a',Wine:'#524d63',Ochre:'#877b87'},
+  },
+};
+
+export function makeEnvironmentSwitch({templates,sky,scene,sun,fill,rim,dust}) {
+  const surfaces=[];
+  for(const name of ['terrain','mesa','spire','rock']){
+    for(const {material} of templates[name]) surfaces.push({material,original:material.color.clone()});
+  }
+  return sector=>{
+    const theme=ENVIRONMENTS[sector];
+    const uniforms=sky.material.uniforms;
+    ['horizon','middle','zenith','disc','halo'].forEach((key,i)=>uniforms[key].value.set(theme.sky[i]));
+    scene.fog.color.set(theme.fog);scene.background.set(theme.fog);
+    sun.color.set(theme.light);sun.intensity=theme.intensity;
+    fill.color.set(theme.ambient);fill.groundColor.set(theme.ground);rim.color.set(theme.rim);
+    dust.material.color.set(theme.dust);
+    for(const {material,original} of surfaces){
+      const replacement=theme.surfaces[material.name];
+      if(replacement)material.color.set(replacement);else material.color.copy(original);
+    }
+  };
 }
 
 export function createDust() {

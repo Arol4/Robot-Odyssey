@@ -8,6 +8,27 @@ export const CRYSTAL_SITES = [
 export const EXIT = [0, 0, -48];
 export const PATROLS = [[-7, -6], [6.1, -17], [-3.8, -32], [4.3, -42]];
 
+export const SECTOR_CONFIGS = [
+  {
+    id: 1,
+    name: 'Avant-poste',
+    crystals: CRYSTAL_SITES,
+    patrols: PATROLS,
+  },
+  {
+    id: 2,
+    name: 'Gorge gelée',
+    crystals: [[-8, 0, 8], [7.3, 0, -2], [-2, 0, -14], [10.1, 0, -27], [-10.3, 0, -39], [2, 0, -43]],
+    patrols: [[-10, 2], [9, -8], [-8, -20], [7, -32], [0, -43]],
+  },
+  {
+    id: 3,
+    name: 'Coeur du complexe',
+    crystals: [[0, 0, 1], [11.8, 0, -11.1], [-12, 0, -20], [8, 0, -31], [-7.1, 0, -42.2], [.7, 0, -43.5]],
+    patrols: [[-10, 5], [10, -5], [-5, -17], [9, -25], [-11, -36], [3, -44]],
+  },
+];
+
 function randomGenerator(seed) {
   return () => {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;

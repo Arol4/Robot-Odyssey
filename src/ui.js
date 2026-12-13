@@ -31,6 +31,18 @@ export function createUI(actions = {}) {
   const controlsButton = byId('controls-button');
   const audioButton = byId('audio-button');
   const pauseButton = byId('pause-button');
+  const settingsButton = byId('settings-button');
+  const settingsOverlay = byId('settings-overlay');
+  const difficultySetting = byId('difficulty-setting');
+  const qualitySetting = byId('quality-setting');
+  const reducedMotionSetting = byId('reduced-motion-setting');
+  const aimAssistSetting = byId('aim-assist-setting');
+  const pulseKeySetting = byId('pulse-key-setting');
+  const tutorial = byId('tutorial-card');
+  const tutorialTitle = byId('tutorial-title');
+  const tutorialCopy = byId('tutorial-copy');
+  const minimap = byId('minimap');
+  const minimapContext = minimap?.getContext('2d');
   const stateOverlay = byId('state-overlay');
   const resume = byId('resume-button');
   const restart = byId('restart-button');
@@ -52,6 +64,9 @@ export function createUI(actions = {}) {
   let ready = false;
   let noticeTimer;
   let flashTimer;
+  let selectedSector = 1;
+  let tutorialStage = 0;
+  let tutorialTimer = 0;
 
   // Browsers in private mode can disable local storage.
   try { muted = localStorage.getItem('robot-odyssey-muted') === '1'; } catch {}
@@ -74,6 +89,39 @@ export function createUI(actions = {}) {
     actions.onMute?.(muted);
   });
 
+  for (const button of game.querySelectorAll('.mission-choice')) {
+    button.addEventListener('click', () => {
+      if (button.disabled) return;
+      selectedSector = Number(button.dataset.sector);
+      game.querySelectorAll('.mission-choice').forEach(choice => choice.classList.toggle('active', choice === button));
+      write(byId('brief-total'), selectedSector === 1 ? '6' : '6');
+      actions.onSector?.(selectedSector);
+    });
+  }
+
+  function openSettings() {
+    settingsOverlay.hidden = false;
+    byId('close-settings').focus({ preventScroll: true });
+  }
+  function closeSettings() {
+    settingsOverlay.hidden = true;
+    settingsButton.focus({ preventScroll: true });
+  }
+  settingsButton.addEventListener('click', openSettings);
+  byId('close-settings').addEventListener('click', closeSettings);
+  settingsOverlay.addEventListener('click', event => { if (event.target === settingsOverlay) closeSettings(); });
+  byId('save-settings').addEventListener('click', () => {
+    actions.onDifficulty?.(difficultySetting.value);
+    actions.onSettings?.({
+      quality: qualitySetting.value,
+      reducedMotion: reducedMotionSetting.checked,
+      aimAssist: aimAssistSetting.checked,
+      rebinds: { pulse: pulseKeySetting.value },
+    });
+    document.documentElement.classList.toggle('reduce-motion', reducedMotionSetting.checked);
+    closeSettings();
+  });
+
   function clearNotice() {
     notice.classList.remove('visible');
     flash.classList.remove('visible');
@@ -89,6 +137,7 @@ export function createUI(actions = {}) {
     game.dataset.screen = next;
     const isMenu = next === 'menu';
     const playing = next === 'playing';
+    if (playing && changed) tutorialTimer = 0;
     menu.hidden = !isMenu;
     for (const part of menuOnly) part.hidden = !isMenu;
     hud.hidden = !playing;
@@ -135,6 +184,7 @@ export function createUI(actions = {}) {
   window.addEventListener('keydown', (event) => {
     if (event.repeat) return;
     if (event.code === 'Escape') {
+      if (!settingsOverlay.hidden) { closeSettings(); event.preventDefault(); event.stopImmediatePropagation(); return; }
       if (!controls.hidden) closeControls();
       else if (screen === 'playing') actions.onPause?.();
       else if (screen === 'paused') actions.onResume?.();
@@ -196,6 +246,70 @@ export function createUI(actions = {}) {
     write(values['result-time'], time);
     write(values['result-score'], score);
     write(values['result-crystals'], collected);
+
+    tutorialTimer += 0.1;
+    if (screen === 'playing' && state.tutorial !== false) {
+      if (tutorialTimer >= 0 && tutorialTimer < 3.5) {
+        tutorial.hidden = false;
+        write(tutorialTitle, 'Collectez les cristaux');
+        write(tutorialCopy, 'Suivez la boussole et récupérez les 6 cristaux d’énergie.');
+      } else if (tutorialTimer >= 3.5 && tutorialTimer < 7) {
+        write(tutorialTitle, 'Sentez l’impulsion');
+        write(tutorialCopy, 'Appuyez sur E pour neutraliser une sentinelle à portée.');
+      } else if (tutorialTimer >= 7 && tutorialTimer < 11) {
+        write(tutorialTitle, 'Atteignez le portail');
+        write(tutorialCopy, 'Une fois tous les cristaux collectés, rejoignez le portail.');
+      } else {
+        tutorial.hidden = true;
+      }
+    } else {
+      tutorial.hidden = true;
+    }
+    drawMinimap(state);
+  }
+  function drawMinimap(state) {
+    if (!minimapContext || minimap.hidden) return;
+    const ctx = minimapContext;
+    ctx.clearRect(0, 0, 180, 180);
+    ctx.fillStyle = 'rgba(18, 28, 28, .92)';
+    ctx.fillRect(0, 0, 180, 180);
+    ctx.strokeStyle = 'rgba(145, 232, 220, .36)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(8, 8, 164, 164);
+    const map = (value, min, max) => 90 + ((value - (min + max) / 2) / (max - min)) * 164;
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(255, 120, 47, .55)';
+    ctx.moveTo(map(0, -18, 18), map(20, -54, 20));
+    ctx.lineTo(map(0, -18, 18), map(7, -54, 20));
+    ctx.lineTo(map(-2, -18, 18), map(-4, -54, 20));
+    ctx.lineTo(map(2.5, -18, 18), map(-14, -54, 20));
+    ctx.lineTo(map(-2, -18, 18), map(-32, -54, 20));
+    ctx.lineTo(map(0, -18, 18), map(-48, -54, 20));
+    ctx.stroke();
+    for (const crystal of state.crystalPositions || []) {
+      ctx.fillStyle = crystal.active ? '#91e8dc' : '#59605b';
+      ctx.beginPath();
+      ctx.arc(map(crystal.x, -18, 18), map(crystal.z, -54, 20), crystal.active ? 3 : 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#54ffee';
+    ctx.beginPath();
+    ctx.arc(map(0, -18, 18), map(-48, -54, 20), 4, 0, Math.PI * 2);
+    ctx.fill();
+    if (state.position) {
+      ctx.save();
+      ctx.translate(map(state.position.x, -18, 18), map(state.position.z, -54, 20));
+      ctx.rotate(((state.heading || 0) * Math.PI) / 180);
+      ctx.fillStyle = '#ff782f';
+      ctx.beginPath();
+      ctx.moveTo(0, -6);
+      ctx.lineTo(4, 5);
+      ctx.lineTo(0, 3);
+      ctx.lineTo(-4, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
   }
   function notify(type) {
     if (screen !== 'playing') return;
@@ -204,12 +318,37 @@ export function createUI(actions = {}) {
       clearTimeout(flashTimer);
       flashTimer = setTimeout(() => flash.classList.remove('visible'), 240);
     }
-    const text = {collect: 'Cristal récupéré', kill: 'Sentinelle neutralisée', unlocked: 'Portail d’extraction activé'}[type];
+    const text = {
+      collect: 'Cristal récupéré',
+      kill: 'Sentinelle neutralisée',
+      unlocked: 'Portail d’extraction activé',
+      contextLost: 'Connexion WebGL interrompue',
+      contextRestored: 'Connexion WebGL restaurée',
+    }[type];
     if (!text) return;
     write(notice, text);
     notice.classList.add('visible');
     clearTimeout(noticeTimer);
     noticeTimer = setTimeout(() => notice.classList.remove('visible'), 1750);
+  }
+  function setProgress(progress, stars = 0) {
+    if (progress.difficulty) difficultySetting.value = progress.difficulty;
+    if (progress.settings) {
+      qualitySetting.value = progress.settings.quality || 'balanced';
+      reducedMotionSetting.checked = Boolean(progress.settings.reducedMotion);
+      aimAssistSetting.checked = progress.settings.aimAssist !== false;
+      pulseKeySetting.value = progress.settings.rebinds?.pulse || 'KeyE';
+      document.documentElement.classList.toggle('reduce-motion', Boolean(progress.settings.reducedMotion));
+    }
+    for (const button of game.querySelectorAll('.mission-choice')) {
+      const sector = Number(button.dataset.sector);
+      const unlocked = sector <= (progress.unlockedSector || 1);
+      button.disabled = !unlocked;
+      button.classList.toggle('locked', !unlocked);
+      const starText = progress.sectorStars[sector] ? `${progress.sectorStars[sector]} ★` : (unlocked ? 'DISPO' : 'VERROUILLÉ');
+      button.dataset.status = starText;
+    }
+    if (stars > 0) write(byId('state-sector'), `SECTEUR ${selectedSector} · ${stars} ÉTOILE${stars > 1 ? 'S' : ''}`);
   }
   function setLoading(percent) {
     if (!ready) write(loading, Math.round(Math.max(0, Math.min(100, percent || 0))) + ' %');
@@ -231,5 +370,9 @@ export function createUI(actions = {}) {
     node.hidden = false;
   }
   setScreen('menu');
-  return { setScreen, update, setLoading, setReady, setError, notify, setMuted, get muted() { return muted; } };
+  return {
+    setScreen, update, setLoading, setReady, setError, notify, setMuted, setProgress,
+    get muted() { return muted; },
+    get selectedSector() { return selectedSector; },
+  };
 }
